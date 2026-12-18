@@ -1,0 +1,140 @@
+name: SOF309 CI — EV Bike Mini
+
+on:
+  push:
+    branches: [ main, master, develop ]
+  pull_request:
+    branches: [ main, master, develop ]
+  workflow_dispatch:
+    inputs:
+      run_selenium:
+        description: "Chạy Selenium E2E (cần Chrome)"
+        required: false
+        default: "true"
+        type: boolean
+
+jobs:
+  # ---------- Job 1: JUnit 5 Unit Tests ----------
+  junit:
+    name: JUnit 5 (Unit)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+          cache: maven
+
+      - name: Run JUnit tests
+        run: mvn -B test -Pjunit
+
+      - name: Upload Surefire reports (JUnit)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-surefire-reports
+          path: |
+            target/surefire-reports/
+          retention-days: 14
+          if-no-files-found: warn
+
+  # ---------- Job 2: TestNG Servlet Tests (full + smoke) ----------
+  testng:
+    name: TestNG (Servlet)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+          cache: maven
+
+      - name: Run TestNG full suite
+        run: mvn -B test -Ptestng
+
+      - name: Upload TestNG / Surefire reports (full)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testng-surefire-reports
+          path: |
+            target/surefire-reports/
+            test-output/
+          retention-days: 14
+          if-no-files-found: warn
+
+  testng-smoke:
+    name: TestNG Smoke group
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+          cache: maven
+
+      - name: Run TestNG smoke group
+        run: mvn -B test -Ptestng -Dgroups=smoke
+
+      - name: Upload Smoke reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testng-smoke-reports
+          path: |
+            target/surefire-reports/
+            test-output/
+          retention-days: 14
+          if-no-files-found: warn
+
+  # ---------- Job 3: Selenium E2E (headless Chrome) ----------
+  selenium:
+    name: Selenium E2E
+    runs-on: ubuntu-latest
+    # Chỉ chạy khi push/PR hoặc khi workflow_dispatch bật
+    if: github.event_name != 'workflow_dispatch' || inputs.run_selenium == true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+          cache: maven
+
+      - name: Install Google Chrome
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq google-chrome-stable || true
+          google-chrome --version || chromium-browser --version || true
+
+      - name: Run Selenium tests (headless)
+        env:
+          HEADLESS: "true"
+        run: mvn -B test -Pselenium
+
+      - name: Upload Selenium reports & screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selenium-reports-screenshots
+          path: |
+            target/surefire-reports/
+            screenshots/
+            reports/
+          retention-days: 14
+          if-no-files-found: warn
